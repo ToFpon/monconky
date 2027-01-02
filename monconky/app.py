@@ -60,6 +60,10 @@ class Window(Adw.ApplicationWindow):
         again = Gtk.Button(icon_name="view-refresh-symbolic", tooltip_text="Relire le bureau")
         again.connect("clicked", lambda *_: self.reload())
         head.pack_end(again)
+        studio = Gtk.Button(label="Atelier", css_classes=["suggested-action"],
+                            tooltip_text="Créer un Conky ou modifier une copie")
+        studio.connect("clicked", lambda *_: app.atelier())
+        head.pack_start(studio)
         view.add_top_bar(head)
         self.set_content(view)
         self.stack = Gtk.Stack(transition_type=Gtk.StackTransitionType.CROSSFADE)
@@ -386,7 +390,26 @@ class App(Adw.Application):
     def __init__(self):
         super().__init__(application_id=APP_ID, flags=Gio.ApplicationFlags.DEFAULT_FLAGS)
 
+    def atelier(self):
+        from .atelier.window import Studio
+        editor = next((w for w in self.get_windows() if isinstance(w, Studio)), None)
+        if not editor:
+            editor = Studio(self)
+        editor.present()
+        return editor
+
+    def do_open(self, files, count, hint):
+        from pathlib import Path
+        editor = self.atelier()
+        if count == 1 and files[0].get_path():
+            editor.open_path(Path(files[0].get_path()))
+        else:
+            editor.toast("Choisis un seul fichier local.")
+
     def do_activate(self):
+        if self.get_application_id().endswith(".Atelier"):
+            self.atelier()
+            return
         window = self.get_active_window()
         if window is None:
             css = Gtk.CssProvider()
@@ -400,4 +423,9 @@ class App(Adw.Application):
 
 def main():
     GLib.set_prgname(APP_ID)
-    return App().run(sys.argv)
+    app = App()
+    if "--atelier" in sys.argv:
+        sys.argv.remove("--atelier")
+        app.set_application_id(APP_ID + ".Atelier")
+        app.set_flags(Gio.ApplicationFlags.HANDLES_OPEN)
+    return app.run(sys.argv)

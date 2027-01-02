@@ -33,3 +33,13 @@ Pour la fenêtre : MONCONKY_FOND (image) et MONCONKY_ECRAN (1920x1200) remplacen
 ## Idées validées, pas faites
 
 Placer à la souris, régler un anneau en cliquant dessus, historique, export sans clés ni position, habit gardé au démarrage.
+
+## Atelier graphique
+
+Tof a demandé un éditeur en complément des humeurs. Le bouton Atelier et `bin/monconky-atelier [fichier]` ouvrent une fenêtre indépendante. Cible GTK 4.14, libadwaita 1.5, X11, Conky 1.19. Ajouter `python3-gi-cairo` aux dépendances.
+
+- `atelier/document.py` décrit les projets, les modèles et l’historique. `canvas.py`, `inspector.py` et `window.py` portent les interactions. Garder les dessins de `render.py` et `dessin.lua` cohérents.
+- `rings.py` lit les tables littérales `system_rings` sans exécution. Le numéro de ligne logique `slot` sert à retrouver les emplacements des valeurs dans le texte original. Les fonctions et les champs inconnus restent dans la copie. Si le format est calculé ou ambigu, conserver la source. Ne jamais mettre de Lua personnel dans les tests ou les captures.
+- `storage.py` écrit un projet JSON et exporte dans un dossier privé neuf. `safe_preview` réserve l’essai aux objets et expressions autorisés. `rehearsal` retire entièrement les sources liées pour l’essai. Xvfb isole l’affichage uniquement. Ne jamais lui confier de code inconnu.
+- Les tracés libres sont des points normalisés et un lissage facultatif. En mode natif, les décors deviennent un PNG. Conky 1.19 accepte `swapbar` et ignore `swapgraph`.
+- Tests avec `/usr/bin/python3 -m unittest discover -s tests -v`. L’essai réel de l’atelier utilise exclusivement des dessins synthétiques. Parcours manuels dans `docs/atelier.md`.
