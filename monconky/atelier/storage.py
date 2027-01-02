@@ -57,7 +57,7 @@ def save(path, p):
 def open_project(path):
     text = read(path)
     if path.suffix == ".monconky":
-        p = doc.validate(json.loads(text))
+        p = doc.validate(doc.upgrade(json.loads(text)))
         for o in p["items"]:
             if o["kind"] == "image":
                 surface(o["png"])
@@ -293,6 +293,8 @@ def incompatible(p):
     if p["scripts"] or "lua_load" in p["source"]:
         bad.append("Source Lua")
     for o in p["items"]:
+        if o["visible"] and o["effect"] != "none":
+            bad.append(o["name"])
         if not o["visible"] or o["kind"] in doc.STATIC:
             continue
         if (o["kind"] != "text" and not native_meter(o)) or o["rotation"] or o["threshold"]:
@@ -347,6 +349,8 @@ def lua_string(value):
 def lua_data(o, index):
     parts = []
     for key, v in o.items():
+        if key in doc.MOTION and o["effect"] == "none":
+            continue
         if key in ("name", "locked", "visible", "png"):
             continue
         if key in ("color", "second", "rail", "alert", "mid_color", "low_color"):
@@ -360,6 +364,11 @@ def lua_data(o, index):
         parts.append(key + "=" + value)
     if o["kind"] == "image":
         parts.append('file="./image-%d.png"' % index)
+    if o["effect"] != "none":
+        from .motion import track
+
+        points = ",".join("{%.4f,%.4f,%.9g}" % pt for pt in track(o))
+        parts.append("track={" + points + "}")
     return "    {" + ", ".join(parts) + "},"
 
 
@@ -417,6 +426,8 @@ def sources(p):
         while name in result:
             name = "mc-" + name
         code = Path(__file__).with_name("dessin.lua").read_text(encoding="utf-8")
+        if any(o["effect"] != "none" for o in items):
+            code += "\n" + Path(__file__).with_name("effets.lua").read_text(encoding="utf-8")
         if all(o["kind"] == "dial" and o["value"] for o in items):
             data = rings.standalone(items)
         else:

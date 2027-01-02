@@ -1,6 +1,33 @@
 # L’atelier de Monconky
 
-Lance `./bin/monconky-atelier`. Le modèle **Orbite** s’ouvre avec des valeurs d’exemple. Tu peux sélectionner l’anneau vert, changer sa couleur, puis annuler pour te familiariser avec l’éditeur.
+Lance `./bin/monconky-atelier`. **Pulsar** s’ouvre avec des valeurs d’exemple. Clique sur ▶ sous le dessin. Les traits autour de l’heure montrent l’historique du processeur. Dans **Modèles**, essaie aussi les pétales de **Dahlia** et le paysage de **Lagune**. Les trois dessins se démontent calque par calque.
+
+![Simulation des trois modèles](mouvement.webp)
+
+## Transformer un dessin en indicateur
+
+1. Choisis **Modèles → Surface vierge** et garde le rendu **Lua · Cairo**. Avec **Tracé libre**, dessine quelques sommets de montagne. Termine par un clic droit pour garder la ligne ouverte.
+2. À droite, sous **Réaction aux données**, choisis **Tracé lumineux**, puis **Processeur**. Garde 0 et 100 comme limites. Déplace le curseur **Simuler** sous le dessin. À 50 %, la lumière a parcouru la moitié de la longueur réelle du tracé.
+3. Essaie **Historique** sur la même ligne. Pour en faire une fleur, dessine plutôt un pétale, ferme-le avec **Entrée**, puis choisis **Rosace**. Règle le nombre de pétales, leur largeur et leur inclinaison.
+
+Les tuiles de gauche donnent des exemples prêts à déposer. Le panneau de droite permet de changer de réaction en conservant la forme.
+
+| Tuile | Réaction | Rôle de la mesure |
+|---|---|---|
+| Sillage | Tracé lumineux | Allonge le trait le long du contour |
+| Satellite | Satellite | Place un point lumineux sur le parcours |
+| Segments | Graduations | Allume les traits un à un |
+| Onde | Historique | Ajoute un relevé à la suite des précédents |
+| Marée | Niveau liquide | Remplit la silhouette à hauteur de la valeur |
+| Rosace | Rosace | Ouvre les pétales dessinés autour du centre |
+
+Le curseur agit sur tous les objets liés à la même donnée. La flèche de retour à droite rétablit les mesures normales. Le projet et l’export ne mémorisent aucune valeur simulée. Dans Conky, l’animation suit l’intervalle choisi dans **Surface** et l’historique se remplit à chaque relevé. La démonstration ci-dessus est accélérée.
+
+## Constituer sa bibliothèque
+
+Sélectionne par exemple l’horloge et un anneau avec **Maj + clic**. Dans **Motifs**, clique sur **Garder la sélection**, choisis un nom et enregistre. Dépose le motif dans un autre dessin. Chaque calque reste modifiable séparément.
+
+Les motifs sont de petits projets conservés dans le dossier de données de Monconky, normalement `~/.local/share/monconky/motifs`. Le bouton dossier de l’onglet **Motifs** l’ouvre. Les images et expressions sont conservées. Les scripts Lua importés restent dans le projet d’origine.
 
 ## Composer sa première jauge
 
@@ -50,7 +77,7 @@ Ouvre ou dépose un `.monconky`, un fichier de configuration Conky 1.10+ ou un `
 
 ## Essai et export
 
-Le rendu **Lua · Cairo** permet les formes et les données dynamiques. **Natif · sans script** regroupe les décors fixes sous les textes et les indicateurs dans un fond PNG. Les textes, barres et courbes compatibles sont confiés à Conky, qui contrôle leur typographie et leur style. Les positions peuvent varier légèrement. Les jauges circulaires et le cadran demandent Lua. La barre d’état signale les calques incompatibles avant l’export.
+Le rendu **Lua · Cairo** permet les formes et les données dynamiques. **Natif · sans script** regroupe les décors fixes sous les textes et les indicateurs dans un fond PNG. Les textes, barres et courbes compatibles sont confiés à Conky, qui contrôle leur typographie et leur style. Les positions peuvent varier légèrement. Les six réactions, les jauges circulaires et le cadran demandent Lua. La barre d’état signale les calques incompatibles avant l’export.
 
 **Essayer** utilise Conky et Xvfb avec le moteur fourni et les variables autorisées. Les jauges liées sont reconstituées sans exécuter le programme importé. Un tiret remplace une expression de jauge non prise en charge. Pour les autres sources importées ou expressions libres non reconnues, l’essai automatique est indisponible.
 

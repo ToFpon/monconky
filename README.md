@@ -7,7 +7,9 @@ Conky qui y dessinent, sur un écran invisible.
 
 **L’atelier graphique est en essai sur la branche `codex/atelier-conky`.** Il fonctionne même sans Conky déjà lancé.
 
-![L’atelier de Monconky et le modèle Orbite](docs/atelier.png)
+Dessine une ligne de crête et fais courir la charge du processeur dessus. Ou dessine un seul pétale et laisse la mémoire vive ouvrir la fleur. Chaque élément de ces trois modèles se modifie à la souris.
+
+![Pulsar, Dahlia et Lagune animés dans l’atelier avec des mesures simulées](docs/mouvement.webp)
 
 ## Créer ou modifier un Conky
 
@@ -26,7 +28,9 @@ Le bouton **Atelier** depuis Monconky ouvre le même éditeur. Tu peux aussi pas
 3. Choisis **Démo** ou **Direct** pour alterner entre données fictives et mesures locales disponibles. **Essayer** lance le dessin compatible dans un vrai Conky sur un écran X11 temporaire. Fermer cet essai arrête sa copie. Tes Conky du bureau restent en place.
 4. **Ctrl+S** conserve le projet modifiable dans un fichier `.monconky`. **Exporter** crée un nouveau dossier privé, même si tu réutilises le nom. Le bouton **Copier la commande** fournit la commande à lancer depuis un terminal. Elle se place dans le bon dossier pour les chemins relatifs.
 
-Le [guide de l’atelier](docs/atelier.md) détaille les raccourcis, la création de formes et la reprise d’un fichier existant.
+Dans **Pulsar**, clique sur ▶ sous le dessin pour simuler les mesures. Dans **Motifs**, garde une sélection de calques pour la réutiliser dans tes prochains projets. Le [guide de l’atelier](docs/atelier.md) détaille les six réactions aux données, les raccourcis et la reprise d’un fichier existant.
+
+![L’atelier de Monconky et les calques du modèle Pulsar](docs/atelier.png)
 
 ## Changer d’humeur
 

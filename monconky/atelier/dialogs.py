@@ -75,6 +75,7 @@ class Dialogs:
         if self.tick:
             GLib.source_remove(self.tick)
             self.tick = 0
+        self.stop_simulation()
         if self.popover:
             self.popover.unparent()
             self.popover = None
@@ -194,9 +195,9 @@ class Dialogs:
         )
 
     def templates(self):
-        win, b = self.dialog("Nouveau projet", 680, 535)
+        win, b = self.dialog("Nouveau projet", 760, 680)
         grid = Gtk.Grid(column_spacing=12, row_spacing=12, column_homogeneous=True)
-        b.append(grid)
+        b.append(Gtk.ScrolledWindow(child=grid, vexpand=True, hscrollbar_policy=Gtk.PolicyType.NEVER))
 
         def choose(key):
             win.close()
@@ -204,6 +205,9 @@ class Dialogs:
 
         for i, (key, name, desc) in enumerate(
             [
+                ("pulsar", "Pulsar", "Horloge orbitale · Lua"),
+                ("dahlia", "Dahlia", "Rosaces · Lua"),
+                ("lagoon", "Lagune", "Paysage · Lua"),
                 ("blank", "Surface vierge", "Dimensions libres"),
                 ("orbit", "Orbite", "Système · Lua"),
                 ("native", "Tempo", "Sans script Lua"),

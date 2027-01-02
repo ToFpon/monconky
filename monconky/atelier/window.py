@@ -1,6 +1,8 @@
 """Fenêtre de l'atelier. Une session, un projet et un historique indépendants des humeurs."""
 
 import copy
+import math
+import time
 
 from gi.repository import Adw, Gdk, GLib, Gtk
 
@@ -9,22 +11,27 @@ from . import storage
 from .canvas import Canvas
 from .dialogs import Dialogs
 from .inspector import Inspector
-from .render import Demo, Sensors, draw
+from .patterns import Patterns
+from .render import Demo, Sensors, Simulation, draw, number
 from .widgets import CSS, box, button, clear, ell, row, scroll, tile, title
 
 
-class Studio(Adw.ApplicationWindow, Dialogs):
+class Studio(Adw.ApplicationWindow, Dialogs, Patterns):
     def __init__(self, app):
         super().__init__(application=app, title="Atelier · Monconky", default_width=1290, default_height=850)
         self.add_css_class("mc")
         css = Gtk.CssProvider()
         css.load_from_string(CSS)
         Gtk.StyleContext.add_provider_for_display(self.get_display(), css, Gtk.STYLE_PROVIDER_PRIORITY_APPLICATION)
-        self.hist = doc.History(doc.template("orbit"))
+        self.hist = doc.History(doc.template("pulsar"))
         self.ids, self.clip = [], []
         self.path = self.popover = None
         self.allow_close = False
         self.data = Demo()
+        self.frame = 0
+        self.override = None
+        self.instrument = None
+        self.setting_scale = False
         self.sensors = Sensors()
         self.canvas = Canvas(self)
         self.inspector = Inspector(self)
@@ -43,6 +50,8 @@ class Studio(Adw.ApplicationWindow, Dialogs):
         center = box(True, 0, hexpand=True)
         center.append(self.tools())
         center.append(self.canvas)
+        self.timeline = self.controls()
+        center.append(self.timeline)
         self.info = ell("", "subtle")
         self.count = title("", "subtle")
         center.append(row(self.info, self.count, css_classes=["foot"]))
@@ -84,6 +93,8 @@ class Studio(Adw.ApplicationWindow, Dialogs):
     def update(self):
         if self.get_mapped() and self.data is self.sensors:
             self.data.sample()
+            if not self.override:
+                self.sync_controls()
             self.canvas.queue_draw()
         return True
 
@@ -121,8 +132,10 @@ class Studio(Adw.ApplicationWindow, Dialogs):
             self.canvas.queue_draw()
 
         def live(on):
+            self.stop_simulation()
             self.data = self.sensors if on else Demo()
             self.live.set_label("Direct" if on else "Démo")
+            self.sync_controls()
             self.canvas.queue_draw()
 
         self.live = Gtk.ToggleButton(
@@ -155,6 +168,104 @@ class Studio(Adw.ApplicationWindow, Dialogs):
             space=3,
             css_classes=["tools"],
         )
+
+    def controls(self):
+        self.play = button("media-playback-start-symbolic", "Simuler les mesures sur le dessin", self.animate)
+        self.meter = title("", "subtle")
+        self.slider = Gtk.Scale.new_with_range(Gtk.Orientation.HORIZONTAL, 0, 100, 0.1)
+        self.slider.set_draw_value(False)
+        self.slider.set_hexpand(True)
+        self.slider.set_tooltip_text("Simuler cette mesure sans changer le projet ni l’export")
+        self.slider.connect("value-changed", self.scrub)
+        self.percent = title("", "section", width_chars=5)
+        self.restore = button("edit-undo-symbolic", "Revenir aux mesures normales", self.stop_simulation)
+        return row(self.play, self.meter, self.slider, self.percent, self.restore, space=8, css_classes=["tools"])
+
+    def preview_data(self):
+        return self.override or self.data
+
+    def position(self, ratio):
+        self.setting_scale = True
+        self.slider.set_value(ratio * 100)
+        self.percent.set_label(f"{round(100 * ratio)} %")
+        self.setting_scale = False
+
+    def sync_controls(self):
+        chosen = next(
+            (
+                o
+                for o in self.selected + self.items
+                if o["visible"] and (o["effect"] != "none" or o["kind"] in doc.METERS)
+            ),
+            None,
+        )
+        self.timeline.set_visible(chosen is not None)
+        if chosen is None:
+            self.instrument = None
+            self.stop_simulation()
+            return
+        key = chosen["value"]
+        span = (key, chosen["minimum"] if chosen["effect"] != "none" else 0, chosen["maximum"])
+        if span != self.instrument:
+            self.instrument = span
+            if not self.frame:
+                self.override = None
+        names = {v: k for k, v in doc.DATA.items()}
+        self.meter.set_label(("Simulation · " if self.override else "Simuler · ") + names.get(key, key[:14]))
+        self.restore.set_sensitive(self.override is not None)
+        _, lo, hi = span
+        self.position(max(0, min(1, (number(self.preview_data().resolve(key)) - lo) / max(1e-12, hi - lo))))
+
+    def scrub(self, widget):
+        if self.setting_scale or not self.instrument:
+            return
+        self.pause()
+        key, lo, hi = self.instrument
+        v = widget.get_value()
+        self.override = Simulation(self.data, {key: f"{lo + (hi - lo) * v / 100:.1f}".rstrip("0").rstrip(".")})
+        self.sync_controls()
+        self.canvas.queue_draw()
+
+    def pause(self):
+        if self.frame:
+            GLib.source_remove(self.frame)
+            self.frame = 0
+        self.play.set_icon_name("media-playback-start-symbolic")
+
+    def stop_simulation(self):
+        self.pause()
+        self.override = None
+        self.restore.set_sensitive(False)
+        if self.instrument:
+            self.sync_controls()
+        self.canvas.queue_draw()
+
+    def animate(self):
+        if self.frame:
+            self.pause()
+            return
+        start = time.monotonic()
+
+        def frame():
+            if not self.get_mapped() or not self.instrument:
+                return True
+            t = time.monotonic() - start
+            values = {}
+            for o in self.items:
+                if o["visible"] and (o["effect"] != "none" or o["kind"] in doc.METERS) and o["value"] not in values:
+                    lo = o["minimum"] if o["effect"] != "none" else 0
+                    i = len(values)
+                    f = 0.5 + 0.5 * math.sin(t * (0.8 + 0.16 * i) + 1.55 * i)
+                    if o["value"] == doc.DATA["Secondes"]:
+                        f = t / 10 % 1
+                    values[o["value"]] = str(round(lo + (o["maximum"] - lo) * f))
+            self.override = Simulation(Demo(), values, t * 1.6)
+            self.sync_controls()
+            self.canvas.queue_draw()
+            return True
+
+        self.play.set_icon_name("media-playback-pause-symbolic")
+        self.frame = GLib.timeout_add(50, frame)
 
     def grid_step(self, widget):
         self.canvas.step = widget.get_value_as_int()
@@ -194,6 +305,7 @@ class Studio(Adw.ApplicationWindow, Dialogs):
         )
         layers.append(self.layers)
         pages.add_titled(scroll(layers), "layers", "Calques")
+        pages.add_titled(self.collection(), "patterns", "Motifs")
         switch = Gtk.StackSwitcher(
             stack=pages, margin_top=15, margin_start=12, margin_end=12, halign=Gtk.Align.FILL
         )
@@ -290,6 +402,7 @@ class Studio(Adw.ApplicationWindow, Dialogs):
         self.count.set_label(f"{len(self.items)} calque" + ("s" if len(self.items) != 1 else ""))
 
     def sync(self):
+        self.sync_controls()
         self.canvas.queue_draw()
         self.undo.set_sensitive(bool(self.hist.undo))
         self.redo.set_sensitive(bool(self.hist.redo))
@@ -327,6 +440,7 @@ class Studio(Adw.ApplicationWindow, Dialogs):
         )
 
     def replace(self, p, path=None):
+        self.stop_simulation()
         self.hist, self.path = doc.History(p), path
         # Une jauge copiée depuis un autre projet n'a aucun lien avec les lignes du nouveau fichier.
         for item in self.clip:

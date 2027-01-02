@@ -27,6 +27,13 @@ class Inspector(Gtk.Box):
         if self.building:
             return
         before = copy.deepcopy(self.ed.p)
+        if self.obj.get("effect", "none") != "none":
+            if key == "minimum":
+                value = min(value, self.obj["maximum"] - 1)
+            elif key == "maximum":
+                value = max(value, self.obj["minimum"] + 1)
+        if key == "effect" and value != "none" and self.obj["minimum"] >= self.obj["maximum"]:
+            self.obj["minimum"] = 0
         if self.obj.get("kind") == "dial":
             o = self.obj
             if key == "cx":
@@ -72,11 +79,16 @@ class Inspector(Gtk.Box):
                 else {}
             )
             s.set_value(virtual[key] if key in virtual else o[key])
+
+            def commit(w, k=key):
+                requested = round(w.get_value(), 1) if k == "interval" else w.get_value_as_int()
+                self.change(k, requested)
+                if not self.building and k in ("minimum", "maximum") and self.obj.get(k, requested) != requested:
+                    w.set_value(self.obj[k])
+
             s.connect(
                 "value-changed",
-                lambda w, k=key: self.change(
-                    k, round(w.get_value(), 1) if k == "interval" else w.get_value_as_int()
-                ),
+                commit,
             )
             b.append(row(title(label), s, space=3, css_classes=["field"]))
         self.append(b)
@@ -365,6 +377,42 @@ class Inspector(Gtk.Box):
             )
         )
 
+    def effect(self, o):
+        labels = {label: key for key, label in doc.EFFECTS.items()}
+        k = o["effect"]
+        if o["kind"] == "line" or (o["kind"] == "path" and len(o["points"]) < 3):
+            labels.pop(doc.EFFECTS["water"])
+        self.heading("RÉACTION AUX DONNÉES")
+        self.append(dropdown(labels, doc.EFFECTS[k], lambda name: self.change("effect", labels[name], True)))
+        if k == "none":
+            return
+        tips = {
+            "bloom": "Ton motif se répète autour du centre. La mesure règle l’ouverture des pétales.",
+            "wave": "Chaque trait représente un relevé. Les nouveaux arrivent à la fin du tracé.",
+            "ticks": "La valeur allume les graduations le long du contour.",
+            "trace": "La valeur détermine la longueur du trait lumineux.",
+            "orbit": "Le point parcourt la forme, du début à la fin.",
+            "water": "Le niveau monte avec la mesure. La forme délimite le liquide.",
+        }
+        self.append(title(tips[k], "subtle", wrap=True))
+        self.binding("value")
+        self.pair(("Min.", "minimum", -1000000, 999999999), ("Max.", "maximum", 1, 1000000000))
+        self.toggle("Inverser la progression", "reverse")
+        if k in ("bloom", "ticks", "wave"):
+            self.pair(("Nombre", "steps", 2, 240), ("Largeur" if k == "bloom" else "Hauteur", "amplitude", 0, 400))
+            if k == "bloom":
+                self.pair(("Inclinaison °", "twist", -180, 180))
+        elif k in ("trace", "orbit"):
+            self.pair(("Point", "amplitude", 0, 400), ("Halo", "glow", 0, 40))
+        else:
+            self.pair(("Amplitude", "amplitude", 0, 400))
+        if k != "bloom":
+            self.pair(("Opacité de piste (%)", "back", 0, 100))
+        self.toggle("Alerte au seuil", "threshold", True)
+        if o["threshold"]:
+            self.pair(("Seuil (%)", "alarm", 0, 100))
+            self.palette("Alerte", "alert")
+
     def layer(self):
         o = self.obj
         k = o["kind"]
@@ -379,6 +427,8 @@ class Inspector(Gtk.Box):
         if k == "dial":
             self.instrument()
             return
+        if k in doc.VECTOR:
+            self.effect(o)
         self.heading("POSITION ET TAILLE")
         self.pair(("X", "x", -8192, 8192), ("Y", "y", -8192, 8192))
         self.pair(("L", "w", 1, 8192), ("H", "h", 1, 8192))
@@ -416,7 +466,7 @@ class Inspector(Gtk.Box):
             )
         if k != "image":
             self.palette("Couleur", "color")
-            if k in ("ring", "bar"):
+            if k in ("ring", "bar") or o["effect"] not in ("none", "bloom"):
                 self.palette("Piste", "rail")
             if k != "clock":
                 self.toggle("Dégradé", "gradient", True)
@@ -435,7 +485,11 @@ class Inspector(Gtk.Box):
             self.append(row(ell("Modifier les sommets"), n))
         if k in ("rect", "ellipse", "star", "polygon", "path"):
             self.toggle("Forme pleine", "filled", True)
-        if k in ("line", "ring", "arc", "clock", "plot") or not o["filled"]:
+        if (
+            k in ("line", "ring", "arc", "clock", "plot")
+            or not o["filled"]
+            or o["effect"] in ("trace", "orbit", "wave", "ticks")
+        ):
             self.pair(("Trait (px)", "stroke", 1, 400))
         if k in ("rect", "bar"):
             self.pair(("Arrondi", "radius", 0, 2048))

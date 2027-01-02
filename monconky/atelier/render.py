@@ -40,6 +40,7 @@ class Sensors:
 
     def sample(self):
         now = time.monotonic()
+        self.phase = now * 0.58
         v = {
             "nodename": os.uname().nodename,
             "kernel": os.uname().release,
@@ -91,7 +92,7 @@ class Sensors:
         for key in list(self.history):
             data = self.history[key]
             data.append(number(self.resolve(key)))
-            del data[:-120]
+            del data[:-240]
 
     def resolve(self, text):
         def replace(m):
@@ -122,6 +123,8 @@ class Demo:
         "mem": "9,9 Gio",
         "memmax": "16 Gio",
         "time %H:%M": "10:28",
+        "time %S": "42",
+        "time %d": "01",
         "time %H:%M:%S": "10:28:42",
         "time %A %d %B": "vendredi 1 janvier",
         "nodename": "zorin",
@@ -130,6 +133,23 @@ class Demo:
 
     def resolve(self, text):
         return re.sub(r"\$\{([^{}]+)\}", lambda m: self.values.get(m[1], "56"), text)
+
+
+class Simulation(Demo):
+    """Un signal simulé est partagé entre la forme, sa valeur et les autres objets liés."""
+
+    def __init__(self, base, changes, phase=0):
+        self.base = base
+        self.changes = changes
+        self.phase = phase
+
+    def resolve(self, text):
+        if text in self.changes:
+            return self.changes[text]
+        for key, value in self.changes.items():
+            if key.startswith("${") and key.endswith("}"):
+                text = text.replace(key, value)
+        return self.base.resolve(text)
 
 
 @functools.lru_cache(maxsize=6)
@@ -173,6 +193,12 @@ def draw(c, o, data):
     alpha, ink, thickness = o["opacity"] / 100, o["color"], o["stroke"]
     c.set_line_width(thickness)
     ratio = 0
+    if o["effect"] != "none":
+        from .motion import draw_effect
+
+        draw_effect(c, o, data)
+        c.restore()
+        return
     if kind in METERS:
         ratio = min(1, max(0, number(data.resolve(o["value"])) / o["maximum"]))
         if o["threshold"] and ratio * 100 >= o["alarm"]:
@@ -255,7 +281,9 @@ def draw(c, o, data):
             ]
         else:
             key = o["value"]
-            series = data.history.setdefault(key, [ratio * o["maximum"]] * 2)
+            series = data.history.setdefault(key, [ratio * o["maximum"]] * 2)[-120:]
+            if len(series) == 1:
+                series = series * 2
             series = [min(1, max(0, n / o["maximum"])) for n in series]
         for i, f in enumerate(series):
             c.line_to(i * w / (len(series) - 1), (h - min(h, thickness)) * (1 - f) + min(h, thickness) / 2)
@@ -297,39 +325,9 @@ def draw(c, o, data):
             c.arc(1, 1, 1, 0, TAU)
             c.restore()
         else:
-            n = o["sides"] * (2 if kind == "star" else 1)
-            pts = (
-                o["points"]
-                if kind == "path"
-                else [
-                    (0.5 + r * math.sin(TAU * i / n), 0.5 - r * math.cos(TAU * i / n))
-                    for i in range(n)
-                    for r in [0.22 if kind == "star" and i % 2 else 0.5]
-                ]
-            )
-            c.move_to(pts[0][0] * w, pts[0][1] * h)
-            if kind == "path" and o["smooth"]:
-                # Catmull-Rom interpolant les sommets, converti en cubiques Cairo.
-                count = len(pts)
+            from .motion import outline
 
-                def point(i):
-                    return pts[i % count if o["filled"] else min(count - 1, max(0, i))]
-
-                for i in range(count if o["filled"] else count - 1):
-                    a, b, d, e = (point(i + j) for j in (-1, 0, 1, 2))
-                    c.curve_to(
-                        (b[0] + (d[0] - a[0]) / 6) * w,
-                        (b[1] + (d[1] - a[1]) / 6) * h,
-                        (d[0] - (e[0] - b[0]) / 6) * w,
-                        (d[1] - (e[1] - b[1]) / 6) * h,
-                        d[0] * w,
-                        d[1] * h,
-                    )
-            else:
-                for x, y in pts[1:]:
-                    c.line_to(x * w, y * h)
-            if kind != "path" or o["filled"]:
-                c.close_path()
+            outline(c, kind, w, h, o["sides"], o["smooth"], o["filled"], o["points"])
         c.fill() if o["filled"] else c.stroke()
     c.restore()
 

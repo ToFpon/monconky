@@ -6,6 +6,7 @@ import math
 from gi.repository import Gdk, Gtk
 
 from . import document as doc
+from .motion import track
 from .render import draw_all, label, paint, rounded
 
 
@@ -14,6 +15,23 @@ def hit(o, x, y):
     a = math.radians(o["rotation"])
     dx, dy = x - o["x"] - w / 2, y - o["y"] - h / 2
     u, v = dx * math.cos(a) + dy * math.sin(a), dy * math.cos(a) - dx * math.sin(a)
+    if o["effect"] == "bloom":
+        return min(w, h) * 0.11 <= math.hypot(u, v) <= min(w, h) * 0.53
+    if o["effect"] in ("wave", "ticks", "orbit", "trace") or (
+        o["kind"] == "path" and not o["filled"] and o["effect"] == "none"
+    ):
+        margin = 5 + o["stroke"] / 2
+        if o["effect"] not in ("none", "trace", "orbit"):
+            margin += o["amplitude"] / 2
+        u += w / 2
+        v += h / 2
+        pts = track(o)
+        for (x0, y0, _), (x1, y1, _) in zip(pts, pts[1:]):
+            dx, dy = x1 - x0, y1 - y0
+            t = max(0, min(1, ((u - x0) * dx + (v - y0) * dy) / (dx * dx + dy * dy or 1)))
+            if math.hypot(u - x0 - t * dx, v - y0 - t * dy) <= margin:
+                return True
+        return False
     if o["kind"] in ("arc", "ring"):
         return abs(math.hypot(u, v) - (min(w, h) - o["stroke"]) / 2) <= o["stroke"] / 2 + 5
     if o["kind"] == "ellipse":
@@ -94,6 +112,9 @@ class Canvas(Gtk.DrawingArea):
         return round((x - self.left) / self.scale), round((y - self.top) / self.scale)
 
     def dropped(self, target, key, x, y):
+        if key in self.ed.patterns:
+            self.ed.place_pattern(key, self.local(x, y))
+            return True
         if key in {k for group in doc.LIBRARY.values() for k, _ in group}:
             self.ed.add(key, self.local(x, y))
             return True
@@ -361,7 +382,7 @@ class Canvas(Gtk.DrawingArea):
                 "center",
             )
         else:
-            draw_all(c, p, self.ed.data)
+            draw_all(c, p, self.ed.preview_data())
         c.restore()
         c.set_line_width(1)
         paint(c, "626174")
@@ -401,6 +422,20 @@ class Canvas(Gtk.DrawingArea):
                 c.fill_preserve()
                 paint(c, "8058D4")
                 c.stroke()
+        if self.nodes and len(self.ed.ids) == 1:
+            obj = self.ed.selected[0]
+            if obj["effect"] == "bloom":
+                c.save()
+                c.translate(obj["x"] + obj["w"] / 2, obj["y"] + obj["h"] / 2)
+                c.rotate(math.radians(obj["rotation"]))
+                c.translate(-obj["w"] / 2, -obj["h"] / 2)
+                for u, v, _ in track(obj):
+                    c.line_to(u, v)
+                paint(c, "131324", 0.55)
+                c.fill_preserve()
+                paint(c, doc.MINT)
+                c.stroke()
+                c.restore()
         paint(c, doc.MINT)
         for _, u, v in self.vertices():
             c.arc(u, v, 4 / s, 0, math.tau)

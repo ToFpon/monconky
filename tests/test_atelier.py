@@ -255,7 +255,7 @@ ${cpugraph cpu1 42,240}
     def test_rendu_x11(self):
         screen = preview.Screen(800, 650)
         self.addCleanup(screen.close)
-        for p in [shapes(), doc.template("dials"), doc.template("native"), doc.template("orbit")]:
+        for p in [shapes(), *(doc.template(t) for t in ("dials", "native", "orbit", "pulsar", "lagoon", "dahlia"))]:
             with self.subTest(p["title"]):
                 self.assertTrue(storage.safe_preview(p))
                 folder = storage.export(p, self.root)
@@ -263,7 +263,12 @@ ${cpugraph cpu1 42,240}
                     out.write("\nconky.config.own_window_argb_visual=false\n")
                 screen.set_background(bytes(800 * 650 * 4))
                 proc = subprocess.Popen(
-                    ["conky", "-c", "./conky.conf"],
+                    [
+                        *([shutil.which("stdbuf"), "-oL"] if shutil.which("stdbuf") else []),
+                        "conky",
+                        "-c",
+                        "./conky.conf",
+                    ],
                     cwd=folder,
                     env={**os.environ, "DISPLAY": screen.name},
                     stdout=subprocess.PIPE,

@@ -9,6 +9,8 @@ CSS = """
 window.mc { background: #1d1e28; color: #f1f0fa; }
 .mc headerbar { background: #23242f; color: #f8f6ff; box-shadow: none; }
 .mc .side { background: #20212b; }
+.mc stackswitcher button { min-width: 48px; padding: 3px 8px; }
+.mc scale highlight { background: #B599FF; }
 .mc .tools { background: #272833; padding: 6px 12px; }
 .mc .foot { background: #252631; padding: 7px 14px; font-size: 12px; color: #c3c0d3; }
 .mc .subtle { color: #b7b5ca; font-size: 12px; }
@@ -101,7 +103,13 @@ def dropdown(names, current, on_change):
 def symbol(key, c, w, h):
     c.save()
     c.translate(w / 2 - 27, h / 2 - 16)
-    if key in ("time", "date", "text", "value", "day"):
+    if key in doc.EFFECTS:
+        o = doc.module(key)[0]
+        scale = min(50 / o["w"], 34 / o["h"])
+        c.translate((54 - o["w"] * scale) / 2, (32 - o["h"] * scale) / 2)
+        c.scale(scale, scale)
+        draw(c, dict(o, steps=22, stroke=max(1 / scale, o["stroke"]), twist=35), Demo())
+    elif key in ("time", "date", "text", "value", "day"):
         paint(c, doc.PURPLE if key in ("time", "text") else doc.MINT)
         label(
             c,
@@ -175,8 +183,9 @@ def tile(key, name, fn):
     return b
 
 
-def thumbnail(key):
-    project = doc.template(key)
+def thumbnail(key, project=None):
+    if project is None:
+        project = doc.template(key)
 
     def render(_, c, w, h):
         paint(c, "151621")

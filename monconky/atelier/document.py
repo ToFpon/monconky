@@ -76,7 +76,26 @@ LABELS = dict(
 )
 METERS = ("ring", "bar", "plot", "dial")
 STATIC = ("rect", "ellipse", "line", "arc", "polygon", "star", "path", "image")
+VECTOR = STATIC[:-1]
+EFFECTS = {
+    "none": "Forme fixe",
+    "trace": "Tracé lumineux",
+    "orbit": "Satellite",
+    "ticks": "Graduations",
+    "wave": "Historique",
+    "water": "Niveau liquide",
+    "bloom": "Rosace",
+}
+MOTION = dict(effect="none", minimum=0, reverse=False, steps=48, amplitude=14, twist=0, glow=6)
 LIBRARY = {
+    "Formes réactives": [
+        ("trace", "Sillage"),
+        ("orbit", "Satellite"),
+        ("ticks", "Segments"),
+        ("wave", "Onde"),
+        ("water", "Marée"),
+        ("bloom", "Rosace"),
+    ],
     "Données": [
         ("dial", "Jauge"),
         ("ring", "Anneau"),
@@ -143,6 +162,7 @@ def layer(kind, x=0, y=0, w=160, h=48, **kw):
         alert="FF785E",
         threshold=False,
         png="",
+        **MOTION,
     )
     d.update(kw)
     return d
@@ -184,6 +204,10 @@ def blank(title="Sans titre", w=400, h=560, lua=True):
 
 
 def module(key):
+    if key in EFFECTS and key != "none":
+        from .scenes import motif
+
+        return [motif(key)]
     if key == "dial":
         return [layer("dial", w=104, h=104, start=-140, sweep=280, size=22, stroke=8)]
     if key == "day":
@@ -250,6 +274,10 @@ def offset(items, x, y):
 
 
 def template(key):
+    if key in ("pulsar", "lagoon", "dahlia"):
+        from .scenes import scene
+
+        return scene(key)
     if key == "blank":
         return blank()
     if key == "dials":
@@ -336,6 +364,20 @@ def template(key):
     return p
 
 
+def pattern(items, title):
+    """Un motif est aussi un petit projet autonome, avec son propre repère."""
+    if not items:
+        raise ValueError("Aucun calque sélectionné")
+    x, y, r, b = bounds(items)
+    if r - x > 4096 or b - y > 4096:
+        raise ValueError("Le motif dépasse 4 096 px")
+    p = blank(title, max(48, r - x), max(48, b - y))
+    p["items"] = offset(copy.deepcopy(items), (p["width"] - r + x) // 2 - x, (p["height"] - b + y) // 2 - y)
+    for item in p["items"]:
+        item.update(locked=False, visible=True, slot=-1)
+    return p
+
+
 def check_png(data):
     if not data.startswith(b"\x89PNG\r\n\x1a\n") or len(data) < 33:
         raise ValueError("Image PNG attendue")
@@ -343,6 +385,15 @@ def check_png(data):
     if not (0 < w <= 8192 and 0 < h <= 8192 and w * h <= 16777216):
         raise ValueError("Image trop grande ou invalide")
     return w, h
+
+
+def upgrade(p):
+    """Les projets de la première version ont des formes fixes, sans réglages de mouvement."""
+    if isinstance(p, dict) and p.get("version") == 1 and isinstance(p.get("items"), list):
+        for item in p["items"]:
+            if isinstance(item, dict) and not MOTION.keys() & item.keys():
+                item.update(MOTION)
+    return p
 
 
 def validate(p):
@@ -372,6 +423,11 @@ def validate(p):
         need(re.fullmatch(r"[\w.-]+\.lua", k) and isinstance(v, str) and "\0" not in v)
     for o in p["items"]:
         fields(o, layer("text"))
+        need(o["effect"] in EFFECTS and (o["effect"] == "none" or o["kind"] in VECTOR))
+        need(o["effect"] != "water" or (o["kind"] != "line" and (o["kind"] != "path" or len(o["points"]) >= 3)))
+        need(type(o["steps"]) is int and 2 <= o["steps"] <= 240)
+        need(0 <= o["amplitude"] <= 400 and -180 <= o["twist"] <= 180 and 0 <= o["glow"] <= 40)
+        need(o["effect"] == "none" or o["minimum"] < o["maximum"])
         need(o["kind"] in LABELS and o["align"] in ("left", "center", "right"))
         need(0 <= o["opacity"] <= 100 and o["maximum"] >= 1 and 3 <= o["sides"] <= 32)
         need(0 < o["stroke"] <= 400 and 0 <= o["radius"] <= 2048 and 2 <= o["size"] <= 600)
